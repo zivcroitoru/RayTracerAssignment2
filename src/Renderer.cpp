@@ -17,7 +17,7 @@ static int ToByte(float value)
     return static_cast<int>(value * 255.0f);
 }
 
-static Vec3 PlaneCheckerColor(const Object& object, const Vec3& hitPoint)
+static Vec3 PlaneCheckerColor(const Vec3& color, const Vec3& hitPoint)
 {
     // Checkerboard uses world-space x and z coordinates.
     // floor() turns continuous coordinates into square indices.
@@ -28,7 +28,7 @@ static Vec3 PlaneCheckerColor(const Object& object, const Vec3& hitPoint)
     // Assignment rule: dark checker squares reduce the diffuse coefficient.
     // Before lighting exists, we show that idea by darkening the flat color.
     float checkerCoefficient = darkSquare ? 0.5f : 1.0f;
-    return object.material.color * checkerCoefficient;
+    return color * checkerCoefficient;
 }
 
 Renderer::Renderer(int w, int h)
@@ -83,13 +83,13 @@ void Renderer::Render(const Scene& scene)
             {
                 // For this checkpoint, color is just the material color.
                 // Later this is where ambient/diffuse/specular lighting will go.
-                Vec3 color = closestObject->material.color;
+                Vec3 color = scene.ambient * closestObject->material.color;
 
                 if (closestObject->type == ObjectType::Plane)
                 {
                     // We need the actual world-space hit point for checkerboard.
                     Vec3 hitPoint = ray.origin + ray.direction * nearestT;
-                    color = PlaneCheckerColor(*closestObject, hitPoint);
+                    color = PlaneCheckerColor(color, hitPoint);
                 }
 
                 r = ToByte(color.x);
