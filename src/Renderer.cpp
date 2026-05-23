@@ -70,6 +70,13 @@ static bool IsPointInsideSpotlight(const Light& light, const Vec3& hitPoint)
     return coneAngleCosine >= light.cutoff;
 }
 
+static Vec3 Reflect(const Vec3& vector, const Vec3& normal)
+{
+    // Reflect vector around normal.
+    // Formula: R = V - 2 * (V dot N) * N
+    return vector - normal * (2.0f * vector.Dot(normal));
+}
+
 Renderer::Renderer(int w, int h)
     : width(w)
     , height(h)
@@ -126,9 +133,11 @@ void Renderer::Render(const Scene& scene)
 
                 // Ambient is the base color that affects every visible point.
                 Vec3 color = scene.ambient * materialColor;
+                Vec3 specularColor(0.7f, 0.7f, 0.7f);
 
                 // Add diffuse contribution from each light.
                 // Diffuse = lightIntensity * materialColor * max(0, N dot L)
+                // Specular = lightIntensity * Ks * pow(max(0, V dot R), shininess)
                 for (const Light& light : scene.lights)
                 {
                     if (!IsPointInsideSpotlight(light, hitPoint))
@@ -139,7 +148,22 @@ void Renderer::Render(const Scene& scene)
                     Vec3 directionToLight = GetDirectionToLight(light, hitPoint);
                     float diffuseStrength = std::max(0.0f, normal.Dot(directionToLight));
                     Vec3 diffuse = light.intensity * materialColor * diffuseStrength;
-                    color = color + diffuse;
+
+                    // V points from the surface point back toward the camera.
+                    Vec3 viewDirection = (scene.camera.eye - hitPoint).Normalize();
+
+                    // The light ray travels from the light toward the surface,
+                    // which is the opposite of directionToLight.
+                    // Reflecting that incoming direction around the normal gives R.
+                    Vec3 incomingLightDirection = directionToLight * -1.0f;
+                    Vec3 reflectionDirection = Reflect(incomingLightDirection, normal).Normalize();
+
+                    float specularStrength = std::pow(
+                        std::max(0.0f, viewDirection.Dot(reflectionDirection)),
+                        closestObject->material.shininess);
+
+                    Vec3 specular = light.intensity * specularColor * specularStrength;
+                    color = color + diffuse + specular;
                 }
 
                 if (closestObject->type == ObjectType::Plane)
