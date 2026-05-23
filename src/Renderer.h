@@ -1,14 +1,16 @@
 #pragma once
-#include "Sphere.h"
+#include "Scene.h"
 
 class Renderer
 {
 private:
+    // Output image size in pixels.
     int width;
     int height;
 
 public:
     Renderer(int w, int h);
 
-    void Render();
+    // Render the loaded scene into output.png.
+    void Render(const Scene& scene);
 };

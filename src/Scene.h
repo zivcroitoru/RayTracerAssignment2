@@ -1,0 +1,29 @@
+#pragma once
+
+#include <vector>
+#include <string>
+
+#include "Vec3.h"
+#include "Object.h"
+#include "Camera.h"
+
+class Scene
+{
+public:
+    Scene() = default;
+    ~Scene() = default;
+
+    // Load scene data from a text file. Returns true if the file was opened.
+    bool LoadFromFile(const std::string& filename);
+
+    // Ordered scene objects. This order matters because the assignment says:
+    // "c order corresponds to o order".
+    std::vector<Object> objects;
+
+    // Camera position comes from the scene file "e" line.
+    Camera camera;
+
+    // Global ambient light comes from the scene file "a" line.
+    // We store it now, and will use it once lighting is added.
+    Vec3 ambient{0,0,0};
+};
