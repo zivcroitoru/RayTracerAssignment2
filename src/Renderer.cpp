@@ -17,18 +17,28 @@ static int ToByte(float value)
     return static_cast<int>(value * 255.0f);
 }
 
-static Vec3 PlaneCheckerColor(const Vec3& color, const Vec3& hitPoint)
+static float GetPlaneCheckerDiffuseCoefficient(const Object& object, const Vec3& hitPoint)
 {
-    // Checkerboard uses world-space x and z coordinates.
+    // Bigger scale means smaller squares.
+    // 2.0 gives a denser pattern than one world-unit square per tile.
+    const float checkerScale = 2.0f;
+
+    // Build two unit directions that lie on the plane.
+    // This makes the checkerboard work for floors, walls, and tilted planes.
+    Vec3 normal = object.plane.GetNormal();
+    Vec3 referenceAxis = (std::fabs(normal.x) > 0.9f) ? Vec3(0, 1, 0) : Vec3(1, 0, 0);
+    Vec3 tangent = referenceAxis.Cross(normal).Normalize();
+    Vec3 bitangent = normal.Cross(tangent).Normalize();
+
+    // Project the hit point onto the two plane directions.
     // floor() turns continuous coordinates into square indices.
-    int squareX = static_cast<int>(std::floor(hitPoint.x));
-    int squareZ = static_cast<int>(std::floor(hitPoint.z));
-    bool darkSquare = ((squareX + squareZ) & 1) != 0;
+    int squareU = static_cast<int>(std::floor(hitPoint.Dot(tangent) * checkerScale));
+    int squareV = static_cast<int>(std::floor(hitPoint.Dot(bitangent) * checkerScale));
+    bool darkSquare = ((squareU + squareV) & 1) != 0;
 
     // Assignment rule: dark checker squares reduce the diffuse coefficient.
-    // Before lighting exists, we show that idea by darkening the flat color.
-    float checkerCoefficient = darkSquare ? 0.5f : 1.0f;
-    return color * checkerCoefficient;
+    // We do not darken ambient/specular here, only the diffuse term.
+    return darkSquare ? 0.5f : 1.0f;
 }
 
 static Vec3 GetObjectNormal(const Object& object, const Vec3& hitPoint)
@@ -68,6 +78,58 @@ static bool IsPointInsideSpotlight(const Light& light, const Vec3& hitPoint)
     Vec3 directionFromLightToPoint = (hitPoint - light.position).Normalize();
     float coneAngleCosine = light.direction.Dot(directionFromLightToPoint);
     return coneAngleCosine >= light.cutoff;
+}
+
+static bool IsLightBlocked(
+    const Scene& scene,
+    const Light& light,
+    const Vec3& hitPoint,
+    const Object* objectToIgnore)
+{
+    Vec3 directionToLight = GetDirectionToLight(light, hitPoint);
+
+    // Move the shadow ray origin slightly away from the surface.
+    // Without this, floating point error can make the surface shadow itself.
+    const float epsilon = 1e-4f;
+    Ray shadowRay;
+    shadowRay.origin = hitPoint + directionToLight * epsilon;
+    shadowRay.direction = directionToLight;
+
+    // Directional lights are infinitely far away, so any object hit in that
+    // direction blocks the light. Spotlights have a real position, so only hits
+    // before reaching the light position count as blockers.
+    float maxShadowT = std::numeric_limits<float>::infinity();
+    if (light.type == LightType::Spotlight)
+    {
+        maxShadowT = (light.position - hitPoint).Length() - epsilon;
+    }
+
+    for (const Object& object : scene.objects)
+    {
+        if (&object == objectToIgnore)
+        {
+            continue;
+        }
+
+        float t;
+        bool didHit = false;
+
+        if (object.type == ObjectType::Sphere)
+        {
+            didHit = object.sphere.Intersect(shadowRay, t);
+        }
+        else if (object.type == ObjectType::Plane)
+        {
+            didHit = object.plane.Intersect(shadowRay, t);
+        }
+
+        if (didHit && t > epsilon && t < maxShadowT)
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 static Vec3 Reflect(const Vec3& vector, const Vec3& normal)
@@ -129,11 +191,26 @@ void Renderer::Render(const Scene& scene)
             {
                 Vec3 hitPoint = ray.origin + ray.direction * nearestT;
                 Vec3 normal = GetObjectNormal(*closestObject, hitPoint);
+
+                // Plane normals in the scene file are not guaranteed to face
+                // the camera. If the normal points in the same direction as
+                // the viewing ray, flip it so lighting uses the visible side.
+                if (normal.Dot(ray.direction) > 0.0f)
+                {
+                    normal = normal * -1.0f;
+                }
+
                 Vec3 materialColor = closestObject->material.color;
 
                 // Ambient is the base color that affects every visible point.
                 Vec3 color = scene.ambient * materialColor;
                 Vec3 specularColor(0.7f, 0.7f, 0.7f);
+                float diffuseCoefficient = 1.0f;
+
+                if (closestObject->type == ObjectType::Plane)
+                {
+                    diffuseCoefficient = GetPlaneCheckerDiffuseCoefficient(*closestObject, hitPoint);
+                }
 
                 // Add diffuse contribution from each light.
                 // Diffuse = lightIntensity * materialColor * max(0, N dot L)
@@ -145,9 +222,17 @@ void Renderer::Render(const Scene& scene)
                         continue;
                     }
 
+                    // Shadow term Si from the assignment:
+                    // if another object blocks this light, skip this light's
+                    // diffuse and specular terms. Ambient is not shadowed.
+                    if (IsLightBlocked(scene, light, hitPoint, closestObject))
+                    {
+                        continue;
+                    }
+
                     Vec3 directionToLight = GetDirectionToLight(light, hitPoint);
                     float diffuseStrength = std::max(0.0f, normal.Dot(directionToLight));
-                    Vec3 diffuse = light.intensity * materialColor * diffuseStrength;
+                    Vec3 diffuse = light.intensity * materialColor * diffuseStrength * diffuseCoefficient;
 
                     // V points from the surface point back toward the camera.
                     Vec3 viewDirection = (scene.camera.eye - hitPoint).Normalize();
@@ -158,17 +243,16 @@ void Renderer::Render(const Scene& scene)
                     Vec3 incomingLightDirection = directionToLight * -1.0f;
                     Vec3 reflectionDirection = Reflect(incomingLightDirection, normal).Normalize();
 
-                    float specularStrength = std::pow(
-                        std::max(0.0f, viewDirection.Dot(reflectionDirection)),
-                        closestObject->material.shininess);
+                    float specularStrength = 0.0f;
+                    if (diffuseStrength > 0.0f)
+                    {
+                        specularStrength = std::pow(
+                            std::max(0.0f, viewDirection.Dot(reflectionDirection)),
+                            closestObject->material.shininess);
+                    }
 
                     Vec3 specular = light.intensity * specularColor * specularStrength;
                     color = color + diffuse + specular;
-                }
-
-                if (closestObject->type == ObjectType::Plane)
-                {
-                    color = PlaneCheckerColor(color, hitPoint);
                 }
 
                 r = ToByte(color.x);

@@ -1,301 +1,127 @@
 # RayTracerAssignment2
 
-A simple CPU-based ray tracer implementation for Assignment 2.
+A simple CPU ray tracer for the Graphics Assignment 2 scene format.
 
-This project renders 3D scenes by shooting rays from a virtual camera through screen pixels and calculating intersections with scene objects such as spheres and planes.
+The program reads a scene text file, shoots camera rays through the assignment
+screen, finds the closest sphere/plane intersection, applies Phong lighting and
+hard shadows, and writes the final image to `output.png`.
 
-The renderer supports:
+## Implemented Features
+
+### Geometry
 
 * Spheres
-* Planes
-* Ambient lighting
-* Diffuse lighting
-* Specular lighting
-* Directional lights
-* Spotlights
-* Hard shadows
-* Phong shading model
+* Infinite planes
+* Plane checkerboard pattern
+* Black background
+* Closest-hit ray casting
 
----
-
-# Features
-
-## Geometry
-
-* Sphere intersection
-* Infinite plane intersection
-* Checkerboard planes
-* Multiple objects
-
-## Lighting
+### Lighting
 
 * Global ambient light
 * Directional lights
 * Spotlights
-* Phong illumination model
-
-## Rendering
-
-* Ray casting
+* Spotlight cutoff using cosine cutoff value
+* Diffuse material color
+* Specular highlights with `KS = (0.7, 0.7, 0.7)`
 * Hard shadows
-* Closest-hit detection
-* Black background
-* Recursive-ready structure
 
----
+### Scene Input
 
-# Project Structure
+The renderer supports the assignment scene tags:
+
+```text
+e x y z w              camera eye position, w ignored
+a r g b w              global ambient light, w ignored
+o x y z r              sphere if r > 0
+o a b c d              plane if d <= 0, ax + by + cz + d = 0
+c r g b shininess      material color and Phong shininess
+d x y z 0.0            directional light direction
+d x y z 1.0            spotlight direction
+p x y z cutoffCos      spotlight position and cutoff cosine
+i r g b w              light intensity, w ignored
+```
+
+Important ordering rules from the assignment:
+
+* `c` lines match `o` lines by order.
+* `i` lines match `d` lines by order.
+* `p` lines match only spotlight `d` lines by order.
+
+## Project Structure
 
 ```text
 RayTracerAssignment2/
-├── README.md
-├── scenes/
-│   └── example_scene.txt
-├── src/
-│   ├── main.cpp
-│   ├── Vec3.h
-│   ├── Ray.h
-│   ├── Sphere.h
-│   ├── Sphere.cpp
-│   ├── Renderer.h
-│   └── Renderer.cpp
-└── output/
+  README.md
+  external/stb/stb_image_write.h
+  scene1/
+    scene1.txt ... scene5.txt
+  src/
+    main.cpp
+    Vec3.h
+    Ray.h
+    Camera.h / Camera.cpp
+    Material.h
+    Object.h
+    Sphere.h / Sphere.cpp
+    Plane.h / Plane.cpp
+    Light.h
+    Scene.h / Scene.cpp
+    Renderer.h / Renderer.cpp
 ```
 
----
+## Build And Run
 
-# How It Works
-
-For every pixel on the screen:
-
-1. A ray is generated from the camera
-2. The ray is tested against all scene objects
-3. The closest intersection is selected
-4. Lighting is calculated using the Phong model
-5. The final color is written to the image
-
----
-
-# Screen Space
-
-The screen is located on:
-
-```text
-z = 0
-```
-
-Corners:
-
-```text
-Top Right     = ( 1,  1, 0)
-Bottom Left   = (-1, -1, 0)
-```
-
----
-
-# Supported Scene Objects
-
-## Sphere
-
-Defined by:
-
-```text
-(x, y, z, radius)
-```
-
-## Plane
-
-Defined by:
-
-```text
-(ax + by + cz + d = 0)
-```
-
----
-
-# Scene File Format
-
-## Camera
-
-```text
-e x y z w
-```
-
-Example:
-
-```text
-e 0.0 0.0 4.0 1.0
-```
-
----
-
-## Ambient Light
-
-```text
-a r g b w
-```
-
----
-
-## Object
-
-Sphere:
-
-```text
-o x y z radius
-```
-
-Plane:
-
-```text
-o a b c d
-```
-
----
-
-## Material
-
-```text
-c r g b shininess
-```
-
----
-
-## Directional Light
-
-```text
-d x y z 0.0
-```
-
----
-
-## Spotlight
-
-Position:
-
-```text
-p x y z cutoffCos
-```
-
-Direction:
-
-```text
-d x y z 1.0
-```
-
----
-
-## Light Intensity
-
-```text
-i r g b 1.0
-```
-
----
-
-# Example Scene
-
-```text
-e 0.0 0.0 4.0 1.0
-a 0.1 0.1 0.1 1.0
-
-o 0.0 0.0 -2.0 0.5
-c 1.0 0.0 0.0 10.0
-
-d 1.0 -1.0 -1.0 0.0
-i 1.0 1.0 1.0 1.0
-```
-
----
-
-# Build
-
-## Visual Studio
-
-Open the solution and run:
-
-```text
-Ctrl + F5
-```
-
----
-
-## g++
+From WSL/Linux:
 
 ```bash
-g++ src/*.cpp -o RayTracer
+g++ src/*.cpp -o src/raytracer
+./src/raytracer scene1/scene1.txt
 ```
 
-Run:
+From Windows PowerShell:
 
-```bash
-./RayTracer
+```powershell
+g++ src\*.cpp -o src\raytracer.exe
+.\src\raytracer.exe scene1\scene1.txt
 ```
 
----
-
-# Output
-
-The renderer generates an image inside:
+The scene path is optional. If no scene path is passed, the program tries:
 
 ```text
-output/
+scenes/example_scene.txt
 ```
 
----
-
-# Rendering Pipeline
+Each run writes:
 
 ```text
-Camera
-   ↓
-Generate Rays
-   ↓
-Find Closest Intersection
-   ↓
-Calculate Lighting
-   ↓
-Apply Shadows
-   ↓
-Write Pixel Color
+output.png
 ```
 
----
+## Rendering Pipeline
 
-# Current Development Order
+For each pixel:
 
-* [x] Vector math
-* [x] Ray generation
-* [x] Sphere intersection
-* [ ] Plane intersection
-* [ ] Scene parser
-* [ ] Ambient lighting
-* [ ] Diffuse lighting
-* [ ] Specular lighting
-* [ ] Shadows
-* [ ] Spotlights
+1. Convert the pixel center to assignment screen coordinates on `z = 0`.
+2. Shoot a ray from the camera eye through that screen point.
+3. Test the ray against all scene objects.
+4. Choose the nearest positive intersection.
+5. Compute surface normal and material color.
+6. Start with ambient lighting.
+7. For each light:
+   * check spotlight cutoff when relevant
+   * shoot a shadow ray
+   * add diffuse and specular terms if the light is visible
+8. Clamp color channels to `[0, 1]`.
+9. Save the RGB buffer as `output.png` using `stb_image_write`.
 
----
+## Notes
 
-# Notes
-
-* Colors are clamped to range:
-
-```text
-0 → 1
-```
-
-* Normals and directions must always be normalized.
-* Small epsilon offsets are used to prevent self-shadowing artifacts.
-
----
-
-# Assignment Reference
-
-This implementation follows the requirements described in the assignment document including:
-
-* Geometric primitives
-* Phong shading
-* Hard shadows
-* Directional and spot lights
-* Scene definition parsing
+* The assignment screen is fixed on the `z = 0` plane.
+* Top-right screen corner is `(1, 1, 0)`.
+* Bottom-left screen corner is `(-1, -1, 0)`.
+* Plane normals from the input may be un-normalized.
+* A small epsilon is used for shadow rays to avoid self-shadow artifacts.
+* Plane checkerboard dark squares reduce the diffuse coefficient by `0.5`.
+* Generated files such as `output.png`, `output.ppm`, and compiled binaries do
+  not need to be submitted as source code.

@@ -30,3 +30,10 @@
 *.exe
 *.out
 *.app
+
+# Generated ray tracer outputs
+output.png
+output.ppm
+
+# Local WSL/Linux build output used in examples
+src/raytracer

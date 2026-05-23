@@ -40,6 +40,16 @@ struct Vec3
         return x * v.x + y * v.y + z * v.z;
     }
 
+    // Cross product returns a vector perpendicular to both input vectors.
+    // It is used to build checkerboard axes that lie on a plane.
+    Vec3 Cross(const Vec3& v) const
+    {
+        return Vec3(
+            y * v.z - z * v.y,
+            z * v.x - x * v.z,
+            x * v.y - y * v.x);
+    }
+
     float Length() const
     {
         return std::sqrt(Dot(*this));

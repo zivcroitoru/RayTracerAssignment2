@@ -20,12 +20,15 @@ public:
     // "c order corresponds to o order".
     std::vector<Object> objects;
 
+    // Ordered scene lights. This order matters because:
+    // "i" order corresponds to "d" order, and "p" order corresponds
+    // to only the spotlight "d" lines.
     std::vector<Light> lights;
 
     // Camera position comes from the scene file "e" line.
     Camera camera;
 
     // Global ambient light comes from the scene file "a" line.
-    // We store it now, and will use it once lighting is added.
+    // This is used as the ambient part of the Phong model.
     Vec3 ambient{0,0,0};
 };
