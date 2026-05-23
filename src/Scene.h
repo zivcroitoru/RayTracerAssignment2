@@ -2,7 +2,7 @@
 
 #include <vector>
 #include <string>
-
+#include "Light.h"
 #include "Vec3.h"
 #include "Object.h"
 #include "Camera.h"
@@ -19,6 +19,8 @@ public:
     // Ordered scene objects. This order matters because the assignment says:
     // "c order corresponds to o order".
     std::vector<Object> objects;
+
+    std::vector<Light> lights;
 
     // Camera position comes from the scene file "e" line.
     Camera camera;

@@ -31,6 +31,30 @@ static Vec3 PlaneCheckerColor(const Vec3& color, const Vec3& hitPoint)
     return color * checkerCoefficient;
 }
 
+static Vec3 GetObjectNormal(const Object& object, const Vec3& hitPoint)
+{
+    if (object.type == ObjectType::Sphere)
+    {
+        return (hitPoint - object.sphere.center).Normalize();
+    }
+
+    return object.plane.GetNormal();
+}
+
+static Vec3 GetDirectionToLight(const Light& light, const Vec3& hitPoint)
+{
+    if (light.type == LightType::Directional)
+    {
+        // Directional light direction describes the direction light travels.
+        // Phong diffuse needs the direction from the surface point to the light,
+        // so we flip it.
+        return (light.direction * -1.0f).Normalize();
+    }
+
+    // Spotlight behaves like a point light for diffuse lighting.
+    return (light.position - hitPoint).Normalize();
+}
+
 Renderer::Renderer(int w, int h)
     : width(w)
     , height(h)
@@ -81,14 +105,25 @@ void Renderer::Render(const Scene& scene)
 
             if (closestObject != nullptr)
             {
-                // For this checkpoint, color is just the material color.
-                // Later this is where ambient/diffuse/specular lighting will go.
-                Vec3 color = scene.ambient * closestObject->material.color;
+                Vec3 hitPoint = ray.origin + ray.direction * nearestT;
+                Vec3 normal = GetObjectNormal(*closestObject, hitPoint);
+                Vec3 materialColor = closestObject->material.color;
+
+                // Ambient is the base color that affects every visible point.
+                Vec3 color = scene.ambient * materialColor;
+
+                // Add diffuse contribution from each light.
+                // Diffuse = lightIntensity * materialColor * max(0, N dot L)
+                for (const Light& light : scene.lights)
+                {
+                    Vec3 directionToLight = GetDirectionToLight(light, hitPoint);
+                    float diffuseStrength = std::max(0.0f, normal.Dot(directionToLight));
+                    Vec3 diffuse = light.intensity * materialColor * diffuseStrength;
+                    color = color + diffuse;
+                }
 
                 if (closestObject->type == ObjectType::Plane)
                 {
-                    // We need the actual world-space hit point for checkerboard.
-                    Vec3 hitPoint = ray.origin + ray.direction * nearestT;
                     color = PlaneCheckerColor(color, hitPoint);
                 }
 
