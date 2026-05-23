@@ -55,6 +55,21 @@ static Vec3 GetDirectionToLight(const Light& light, const Vec3& hitPoint)
     return (light.position - hitPoint).Normalize();
 }
 
+static bool IsPointInsideSpotlight(const Light& light, const Vec3& hitPoint)
+{
+    if (light.type != LightType::Spotlight)
+    {
+        return true;
+    }
+
+    // Spotlight direction points from the light into the scene.
+    // This vector also points from the light to the surface point.
+    // If their dot product is smaller than cutoff, the point is outside the cone.
+    Vec3 directionFromLightToPoint = (hitPoint - light.position).Normalize();
+    float coneAngleCosine = light.direction.Dot(directionFromLightToPoint);
+    return coneAngleCosine >= light.cutoff;
+}
+
 Renderer::Renderer(int w, int h)
     : width(w)
     , height(h)
@@ -116,6 +131,11 @@ void Renderer::Render(const Scene& scene)
                 // Diffuse = lightIntensity * materialColor * max(0, N dot L)
                 for (const Light& light : scene.lights)
                 {
+                    if (!IsPointInsideSpotlight(light, hitPoint))
+                    {
+                        continue;
+                    }
+
                     Vec3 directionToLight = GetDirectionToLight(light, hitPoint);
                     float diffuseStrength = std::max(0.0f, normal.Dot(directionToLight));
                     Vec3 diffuse = light.intensity * materialColor * diffuseStrength;
